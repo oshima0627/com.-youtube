@@ -181,7 +181,7 @@ def _split_sentences(text):
     return out
 
 
-def wrap(draw, text, f, max_width):
+def _wrap_legacy(draw, text, f, max_width):
     """日本語を読みやすい位置で折り返す。
 
     句点で改行し、やむを得ず折るときは文節の切れ目（読点・括弧・助詞のあと）を
@@ -643,3 +643,17 @@ def overlay_layers(png):
     return (m if m.exists() else None,
             c if c.exists() else None,
             cm if cm.exists() else None)
+
+
+def wrap(draw, text, f, max_width):
+    """日本語を文節の境目で折り返す（2026-12-27）。
+
+    以前は切れ目の点数がどこでも最低1点だったため、良い切れ目が無いと
+    「見方分／かれる」のように語の途中で割れていた。clipper/jp_wrap.py が
+    文節（budoux / janome / 文字種ルール）の境目でだけ折る。句点と明示の
+    改行では従来どおり必ず改行する。
+    """
+    from clipper.jp_wrap import wrap_phrases
+    if not text:
+        return []
+    return wrap_phrases(text, lambda s: draw.textlength(s, font=f), max_width, split_sentences=True)
