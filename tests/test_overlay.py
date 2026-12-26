@@ -137,13 +137,19 @@ class TestBuild:
             assert im.mode == "RGBA"
 
     def test_leaves_the_video_band_untouched(self, tmp_path):
-        """映像が乗る中央帯には何も描かない。かぶせると本編が読めなくなる。"""
+        """映像が乗る中央帯にはカードを置かない。表情と焼き込み字幕に被らせない。
+
+        案Bではカードの柔らかい影だけが帯の縁に少し入る。カード本体の形は
+        フロスト用マスクに描かれるので、マスクで確かめる。
+        """
         p = overlay.build("見出し" * 6, "補足" * 30, tmp_path / "o.png")
+        video_h = int(1080 * 9 / 16)
+        top = (1920 - video_h) // 2
+        with Image.open(overlay.mask_path(p)) as m:
+            assert m.crop((0, top, 1080, top + video_h)).getbbox() is None
         with Image.open(p) as im:
-            video_h = int(1080 * 9 / 16)
-            top = (1920 - video_h) // 2
-            band = im.crop((0, top, 1080, top + video_h))
-            assert band.getbbox() is None          # 完全に透明
+            # 影以外は入らない。帯の中央は完全に透明
+            assert im.crop((0, top + 40, 1080, top + video_h - 40)).getbbox() is None
 
     @staticmethod
     def _has_text(im, box):
@@ -159,18 +165,18 @@ class TestBuild:
             assert not self._has_text(im, (0, top + int(1080 * 9 / 16), 1080, 1920))
 
     def test_footer_goes_to_the_bottom_zone_only(self, tmp_path):
+        """footer のカードは下の帯だけ。上の帯には進捗バーの下地だけが出る。"""
         p = overlay.build(None, "補足", tmp_path / "o.png", handle=None)
-        with Image.open(p) as im:
+        with Image.open(overlay.mask_path(p)) as m:
             top = (1920 - int(1080 * 9 / 16)) // 2
-            assert self._has_text(im, (0, top + int(1080 * 9 / 16), 1080, 1920))
-            assert not self._has_text(im, (0, 0, 1080, top))
+            assert m.crop((0, top + int(1080 * 9 / 16), 1080, 1920)).getbbox() is not None
+            assert m.getbbox()[1] >= top + int(1080 * 9 / 16)
 
-    def test_scrim_covers_both_dead_zones(self, tmp_path):
-        """元動画の焼き込み字幕のぼけを沈めるため、帯は両方とも暗く覆う。"""
-        p = overlay.build("見出し", None, tmp_path / "o.png")
+    def test_bottom_shorts_ui_strip_stays_clear(self, tmp_path):
+        """案Bでは下の帯を暗く覆わない。Shorts の下 UI 帯（下 380px）には何も置かない。"""
+        p = overlay.build("見出し", "補足", tmp_path / "o.png")
         with Image.open(p) as im:
-            bottom = (1920 - int(1080 * 9 / 16)) // 2 + int(1080 * 9 / 16)
-            assert im.crop((0, bottom + 200, 1080, 1900)).getbbox() is not None
+            assert im.crop((0, overlay.SHORT_SAFE_BOTTOM + 2, 1080, 1920)).getbbox() is None
 
     def test_nothing_drawn_when_both_empty(self, tmp_path):
         p = overlay.build(None, None, tmp_path / "o.png")
